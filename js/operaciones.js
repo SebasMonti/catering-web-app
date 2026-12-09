@@ -1,31 +1,21 @@
 // Integrante 3: calculo de porciones, compras e inventario FEFO. - Sebastian
 APP.modulos.push({
     iniciar:function(){
-        document.getElementById('btnCalcular').addEventListener('click',()=>{
-            const id=Number(document.getElementById('eventoCalculo').value);
-            if(!APP.buscar('evento','id_evento',id)){APP.aviso('Seleccioná un evento.',true);return;}
-            APP.calcularEvento(id);
-            APP.guardar();APP.aviso('Cálculo generado para el evento '+id+'.');
+        document.getElementById('btnCalcular').addEventListener('click',()=>enviar('operaciones','calcular_evento',{id_evento:document.getElementById('eventoCalculo').value}));
+        document.getElementById('eventoCalculo').addEventListener('change',()=>this.mostrar());
+        document.getElementById('tablaCompras').addEventListener('click',e=>{
+            const boton=e.target.closest('[data-comprar]');if(!boton)return;
+            const fecha=prompt('Fecha real de vencimiento del lote (AAAA-MM-DD):');if(!fecha)return;
+            enviar('operaciones','abastecer',{id_compra:boton.dataset.comprar,fecha_vencimiento:fecha});
         });
-        document.getElementById('tablaCompras').addEventListener('click',evento=>{
-            const btn=evento.target.closest('[data-comprar]');if(!btn)return;
-            const compra=APP.buscar('lista_compras','id_compra',Number(btn.dataset.comprar));if(!compra)return;
-            const hoy=new Date();
-            const vence=new Date(hoy.getTime()+15*86400000).toISOString().slice(0,10);
-            const idLote=APP.siguiente('lote','id_lote');
-            APP.datos.lote.push({id_lote:idLote,id_insumo:compra.id_insumo,cantidad_inicial:compra.cantidad_faltante,cantidad_actual:compra.cantidad_faltante,fecha_ingreso:hoy.toISOString().slice(0,10),fecha_vencimiento:vence});
-            APP.datos.movimiento_stock.push({id_movimiento:APP.siguiente('movimiento_stock','id_movimiento'),id_lote:idLote,id_evento:compra.id_evento,tipo_movimiento:'entrada',cantidad:compra.cantidad_faltante,fecha_movimiento:hoy.toISOString()});
-            APP.datos.lista_compras=APP.datos.lista_compras.filter(x=>Number(x.id_compra)!==Number(compra.id_compra));
-            APP.guardar();APP.aviso('Faltante abastecido en lote #'+idLote+'.');
-        });
-        document.getElementById('formLote').addEventListener('submit',evento=>{
-            evento.preventDefault();const cantidad=Number(document.getElementById('cantidadLote').value);
-            const ingreso=document.getElementById('fechaIngreso').value,vence=document.getElementById('fechaVencimiento').value;
-            if(!Number.isFinite(cantidad)||cantidad<=0||!ingreso||!vence||vence<ingreso){APP.aviso('La cantidad debe ser positiva y el vencimiento no puede ser anterior al ingreso.',true);return;}
-            const id=APP.siguiente('lote','id_lote');
-            APP.datos.lote.push({id_lote:id,id_insumo:Number(document.getElementById('insumoLote').value),cantidad_inicial:cantidad,cantidad_actual:cantidad,fecha_ingreso:ingreso,fecha_vencimiento:vence});
-            APP.datos.movimiento_stock.push({id_movimiento:APP.siguiente('movimiento_stock','id_movimiento'),id_lote:id,id_evento:null,tipo_movimiento:'entrada',cantidad:cantidad,fecha_movimiento:new Date().toISOString()});
-            document.getElementById('formLote').reset();APP.guardar();APP.aviso('Entrada de inventario registrada.');
+        document.getElementById('formLote').addEventListener('submit',function(e){
+            e.preventDefault();
+            enviar('operaciones','guardar_lote',{
+                id_insumo:document.getElementById('insumoLote').value,
+                cantidad:document.getElementById('cantidadLote').value,
+                fecha_ingreso:document.getElementById('fechaIngreso').value,
+                fecha_vencimiento:document.getElementById('fechaVencimiento').value
+            },function(){e.target.reset();});
         });
     },
     mostrar:function(){
@@ -34,7 +24,7 @@ APP.modulos.push({
         const id=Number(document.getElementById('eventoCalculo').value);
         const resultados=APP.datos.calculo_porciones.filter(c=>Number(c.id_evento)===id);
         const compras=APP.datos.lista_compras.filter(c=>Number(c.id_evento)===id);
-        document.getElementById('resumenCalculo').textContent=resultados.length?'Costo total estimado de insumos: '+APP.colones(resultados.reduce((s,c)=>s+c.costo_estimado,0)):'No hay cálculos para este evento.';
+        document.getElementById('resumenCalculo').textContent=resultados.length?'Costo total estimado de insumos: '+APP.colones(resultados.reduce((s,c)=>s+Number(c.costo_estimado),0)):'No hay cálculos para este evento.';
         document.getElementById('tablaCalculos').innerHTML=resultados.map(c=>{
             const ins=APP.buscar('insumo','id_insumo',c.id_insumo),dis=APP.disponible(c.id_insumo);
             return `<tr><td>${APP.seguro(ins?.nombre||'')}</td><td>${APP.numero(c.cantidad_bruta)}</td><td>${APP.numero(dis)}</td><td>${APP.numero(Math.max(0,c.cantidad_bruta-dis))}</td><td>${APP.colones(c.costo_estimado)}</td></tr>`;

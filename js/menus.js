@@ -20,27 +20,16 @@ APP.modulos.push({
             const filas=[...document.querySelectorAll('#contenedorIngredientesReceta .fila-ing-receta')];
             const ingredientes=filas.map(f=>({id_insumo:Number(f.querySelector('.ing-sel').value),cantidad_neta:Number(f.querySelector('.ing-cant').value)})).filter(x=>x.cantidad_neta>0);
             if(!nombre||tamano<=0||rendimiento<=0||rendimiento>100||!ingredientes.length){APP.aviso('Completá los datos válidos de la receta y sus ingredientes.',true);return;}
-            const id=APP.siguiente('receta','id_receta');
-            APP.datos.receta.push({id_receta:id,nombre:nombre,tamano_porcion:tamano,unidad_porcion:'g',rendimiento_porcentaje:rendimiento});
-            ingredientes.forEach(ing=>{
-                const existe=APP.datos.receta_ingrediente.find(ri=>ri.id_receta===id&&ri.id_insumo===ing.id_insumo);
-                if(existe)existe.cantidad_neta+=ing.cantidad_neta;
-                else APP.datos.receta_ingrediente.push({id_receta:id,id_insumo:ing.id_insumo,cantidad_neta:ing.cantidad_neta});
+            enviar('operaciones','guardar_receta',{nombre:nombre,tamano_porcion:tamano,rendimiento_porcentaje:rendimiento,ingredientes:JSON.stringify(ingredientes)},()=>{
+                evento.target.reset();document.getElementById('contenedorIngredientesReceta').innerHTML='';this.agregarFilaIngrediente();
             });
-            document.getElementById('formReceta').reset();
-            document.getElementById('contenedorIngredientesReceta').innerHTML='';
-            this.agregarFilaIngrediente();
-            APP.guardar();APP.aviso('Receta registrada. Podés utilizarla en un menú.');
         });
         document.getElementById('formMenu').addEventListener('submit',evento=>{
             evento.preventDefault();const nombre=document.getElementById('nombreMenu').value.trim();
             const descripcion=document.getElementById('descripcionMenu').value.trim();
             const recetasSel=[...document.querySelectorAll('#contenedorRecetasMenu input[type="checkbox"]:checked')].map(cb=>Number(cb.value));
             if(!nombre||!descripcion||!recetasSel.length){APP.aviso('Completá los datos válidos del menú y seleccioná al menos una receta.',true);return;}
-            const id=APP.siguiente('menu','id_menu');
-            APP.datos.menu.push({id_menu:id,nombre:nombre,descripcion:descripcion});
-            recetasSel.forEach(idRec=>APP.datos.menu_receta.push({id_menu:id,id_receta:idRec}));
-            document.getElementById('formMenu').reset();APP.guardar();APP.aviso('Menú agregado al catálogo.');
+            enviar('operaciones','guardar_menu',{nombre:nombre,descripcion:descripcion,recetas:JSON.stringify(recetasSel)},()=>evento.target.reset());
         });
     },
     mostrar:function(){

@@ -1,43 +1,47 @@
 // Registro de sobrantes, indicadores, reportes y panel de administracion. - JLA - Parte 4
 APP.modulos.push({
     iniciar:function(){
-        document.getElementById('formSobrante').addEventListener('submit',evento=>{
-            evento.preventDefault();const preparado=Number(document.getElementById('preparado').value);
-            const sobrante=Number(document.getElementById('sobrante').value);
-            const idEvento=Number(document.getElementById('eventoSobrante').value);
-            const idInsumo=Number(document.getElementById('insumoSobrante').value);
-            const destino=document.getElementById('destino').value;
-            if(!Number.isFinite(preparado)||!Number.isFinite(sobrante)||preparado<=0||sobrante<0||sobrante>preparado){APP.aviso('El sobrante debe ser mayor o igual a cero y no superar la cantidad preparada.',true);return;}
-            APP.datos.sobrante.push({id_sobrante:APP.siguiente('sobrante','id_sobrante'),id_evento:idEvento,id_insumo:idInsumo,cantidad_preparada:preparado,cantidad_sobrante:sobrante,destino:destino});
-            if(destino==='reutilizacion'&&sobrante>0){
-                const hoy=new Date();
-                const vence=new Date(hoy.getTime()+7*86400000).toISOString().slice(0,10);
-                const idLote=APP.siguiente('lote','id_lote');
-                APP.datos.lote.push({id_lote:idLote,id_insumo:idInsumo,cantidad_inicial:sobrante,cantidad_actual:sobrante,fecha_ingreso:hoy.toISOString().slice(0,10),fecha_vencimiento:vence});
-                APP.datos.movimiento_stock.push({id_movimiento:APP.siguiente('movimiento_stock','id_movimiento'),id_lote:idLote,id_evento:idEvento,tipo_movimiento:'entrada',cantidad:sobrante,fecha_movimiento:hoy.toISOString()});
-            }
-            document.getElementById('formSobrante').reset();APP.guardar();APP.aviso('Sobrante registrado correctamente.');
-        });
-        document.getElementById('formInsumoAdmin').addEventListener('submit',e=>{
+        document.getElementById('formUsuarioAdmin').addEventListener('submit',function(e){
             e.preventDefault();
-            APP.datos.insumo.push({id_insumo:APP.siguiente('insumo','id_insumo'),nombre:document.getElementById('nombreInsumoAdmin').value.trim(),id_categoria:Number(document.getElementById('categoriaInsumoAdmin').value),id_unidad:Number(document.getElementById('unidadInsumoAdmin').value),precio_unitario:Number(document.getElementById('precioInsumoAdmin').value),stock_minimo:Number(document.getElementById('stockMinInsumoAdmin').value)});
-            e.target.reset();APP.guardar();APP.aviso('Insumo registrado.');
+            enviar('catalogos','guardar_usuario',{
+                nombre:document.getElementById('nombreUsuarioAdmin').value,
+                correo:document.getElementById('correoUsuarioAdmin').value,
+                clave:document.getElementById('claveUsuarioAdmin').value,
+                id_rol:document.getElementById('rolUsuarioAdmin').value
+            },function(){e.target.reset();});
         });
-        document.getElementById('formUsuarioAdmin').addEventListener('submit',e=>{
+        document.getElementById('formInsumoAdmin').addEventListener('submit',function(e){
             e.preventDefault();
-            const clave=document.getElementById('claveUsuarioAdmin').value;
-            APP.datos.usuario.push({id_usuario:APP.siguiente('usuario','id_usuario'),nombre:document.getElementById('nombreUsuarioAdmin').value.trim(),correo:document.getElementById('correoUsuarioAdmin').value.trim(),password_hash:'$2y$10$'+btoa(clave).slice(0,22),id_rol:Number(document.getElementById('rolUsuarioAdmin').value)});
-            e.target.reset();APP.guardar();APP.aviso('Usuario registrado.');
+            enviar('catalogos','guardar_insumo',{
+                nombre:document.getElementById('nombreInsumoAdmin').value,
+                id_categoria:document.getElementById('categoriaInsumoAdmin').value,
+                id_unidad:document.getElementById('unidadInsumoAdmin').value,
+                precio_unitario:document.getElementById('precioInsumoAdmin').value,
+                stock_minimo:document.getElementById('stockMinInsumoAdmin').value
+            },function(){e.target.reset();});
         });
-        document.getElementById('formCategoriaAdmin').addEventListener('submit',e=>{
+        document.getElementById('formCategoriaAdmin').addEventListener('submit',function(e){
             e.preventDefault();
-            APP.datos.categoria.push({id_categoria:APP.siguiente('categoria','id_categoria'),nombre:document.getElementById('nombreCategoriaAdmin').value.trim()});
-            e.target.reset();APP.guardar();APP.aviso('Categoría registrada.');
+            enviar('catalogos','guardar_categoria',{
+                nombre:document.getElementById('nombreCategoriaAdmin').value
+            },function(){e.target.reset();});
         });
-        document.getElementById('formUnidadAdmin').addEventListener('submit',e=>{
+        document.getElementById('formUnidadAdmin').addEventListener('submit',function(e){
             e.preventDefault();
-            APP.datos.unidad.push({id_unidad:APP.siguiente('unidad','id_unidad'),nombre:document.getElementById('nombreUnidadAdmin').value.trim(),abreviatura:document.getElementById('abrevUnidadAdmin').value.trim()});
-            e.target.reset();APP.guardar();APP.aviso('Unidad registrada.');
+            enviar('catalogos','guardar_unidad',{
+                nombre:document.getElementById('nombreUnidadAdmin').value,
+                abreviatura:document.getElementById('abrevUnidadAdmin').value
+            },function(){e.target.reset();});
+        });
+        document.getElementById('formSobrante').addEventListener('submit',function(e){
+            e.preventDefault();
+            enviar('operaciones','guardar_sobrante',{
+                id_evento:document.getElementById('eventoSobrante').value,
+                id_insumo:document.getElementById('insumoSobrante').value,
+                cantidad_preparada:document.getElementById('preparado').value,
+                cantidad_sobrante:document.getElementById('sobrante').value,
+                destino:document.getElementById('destino').value
+            },function(){e.target.reset();});
         });
     },
     costoRealEvento:function(idEvento){
@@ -69,12 +73,12 @@ APP.modulos.push({
           <div class="indicador">Desperdicio registrado<strong>${prep?APP.numero(sob/prep*100):'0'}%</strong></div>
           </div><p class="ayuda">Las cantidades de distintos insumos no son necesariamente comparables si se usan unidades diferentes. El porcentaje total solo es orientativo.</p>`;
         document.getElementById('tablaReportes').innerHTML=d.evento.map(e=>{
-            const c=d.calculo_porciones.filter(x=>x.id_evento===e.id_evento).reduce((s,x)=>s+x.costo_estimado,0);
+            const c=d.calculo_porciones.filter(x=>Number(x.id_evento)===Number(e.id_evento)).reduce((s,x)=>s+Number(x.costo_estimado),0);
             const cReal=this.costoRealEvento(e.id_evento);
-            const lista=d.sobrante.filter(x=>x.id_evento===e.id_evento);
+            const lista=d.sobrante.filter(x=>Number(x.id_evento)===Number(e.id_evento));
             const preparado=lista.reduce((s,x)=>s+Number(x.cantidad_preparada),0),restante=lista.reduce((s,x)=>s+Number(x.cantidad_sobrante),0);
             return `<tr><td>${APP.seguro(e.nombre_cliente)}</td><td>${e.invitados_confirmados}</td><td>${APP.colones(c)}</td><td>${APP.colones(cReal)}</td><td>${APP.numero(restante)}</td><td>${preparado?APP.numero(restante/preparado*100):'0'}%</td></tr>`;
         }).join('')||'<tr><td colspan="6">No hay eventos.</td></tr>';
-        document.getElementById('panelAdmin').innerHTML=`<div class="dos-columnas"><div><h3>Roles definidos</h3><ul class="lista-simple">${d.rol.map(r=>`<li>${APP.seguro(r.nombre_rol)}</li>`).join('')}</ul><h3>Usuarios de demostración</h3><ul class="lista-simple">${d.usuario.map(u=>`<li>${APP.seguro(u.nombre)} — ${APP.seguro(u.correo)}</li>`).join('')}</ul></div><div><h3>Categorías</h3><ul class="lista-simple">${d.categoria.map(c=>`<li>${APP.seguro(c.nombre)}</li>`).join('')}</ul><h3>Unidades</h3><ul class="lista-simple">${d.unidad.map(u=>`<li>${APP.seguro(u.nombre)} (${APP.seguro(u.abreviatura)})</li>`).join('')}</ul><h3>Insumos</h3><ul class="lista-simple">${d.insumo.map(i=>`<li>${APP.seguro(i.nombre)} — ${APP.colones(i.precio_unitario)} (mín: ${APP.numero(i.stock_minimo)})</li>`).join('')}</ul></div></div>`;
+        document.getElementById('panelAdmin').innerHTML=`<div class="dos-columnas"><div><h3>Roles definidos</h3><ul class="lista-simple">${d.rol.map(r=>`<li>${APP.seguro(r.nombre_rol)}</li>`).join('')}</ul><h3>Usuarios registrados</h3><ul class="lista-simple">${d.usuario.map(u=>`<li>${APP.seguro(u.nombre)} — ${APP.seguro(u.correo)}</li>`).join('')}</ul></div><div><h3>Categorías</h3><ul class="lista-simple">${d.categoria.map(c=>`<li>${APP.seguro(c.nombre)}</li>`).join('')}</ul><h3>Unidades</h3><ul class="lista-simple">${d.unidad.map(u=>`<li>${APP.seguro(u.nombre)} (${APP.seguro(u.abreviatura)})</li>`).join('')}</ul><h3>Insumos</h3><ul class="lista-simple">${d.insumo.map(i=>`<li>${APP.seguro(i.nombre)} — ${APP.colones(i.precio_unitario)} (mín: ${APP.numero(i.stock_minimo)})</li>`).join('')}</ul></div></div>`;
     }
 });

@@ -1,3 +1,7 @@
+<?php
+require_once "php/sesion.php";
+?>
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -15,7 +19,22 @@
 <body>
   <header class="encabezado">
     <div><h1>CateringControl</h1><p>Gestión de catering y reducción de desperdicios</p></div>
-    <span class="etiqueta">Prototipo Front End · Datos locales</span>
+    <div class="usuario-sesion">
+
+    <span>
+        <?php echo htmlspecialchars($_SESSION["nombre"]); ?>
+        |
+        <?php echo htmlspecialchars($_SESSION["rol"]); ?>
+    </span>
+
+    <form action="php/autenticacion.php" method="POST">
+        <input type="hidden" name="accion" value="salir">
+        <button type="submit" class="btn-salir">
+            Cerrar sesión
+        </button>
+    </form>
+
+</div>
   </header>
   <nav class="navegacion" aria-label="Módulos">
     <button type="button" class="activo" data-vista="inicio">Inicio</button>
@@ -25,7 +44,13 @@
     <button type="button" data-vista="inventario">Inventario</button>
     <button type="button" data-vista="sobrantes">Sobrantes</button>
     <button type="button" data-vista="reportes">Reportes</button>
-    <button type="button" data-vista="administracion">Administración</button>
+    <?php if ($_SESSION["rol"] == "Administrador") { ?>
+
+    <button type="button" data-vista="administracion">
+        Administración
+    </button>
+
+<?php } ?>
   </nav>
   <main class="contenedor">
     <p id="mensajeGlobal" class="mensaje oculto" role="status" aria-live="polite"></p>
@@ -51,15 +76,21 @@
           <div class="ancho-total"><label for="nombreReceta">Nombre</label><input id="nombreReceta" required></div>
           <div><label for="tamanoPorcion">Tamaño de porción (g)</label><input id="tamanoPorcion" type="number" min="1" step="0.01" required></div>
           <div><label for="rendimiento">Rendimiento (%)</label><input id="rendimiento" type="number" min="1" max="100" step="0.01" required></div>
-          <div><label for="insumoReceta">Ingrediente</label><select id="insumoReceta" required></select></div>
-          <div><label for="cantidadReceta">Cantidad neta por porción (unidad del insumo)</label><input id="cantidadReceta" type="number" min="0.01" step="0.01" required></div>
-          <div class="ancho-total"><button type="submit">Guardar receta</button><p class="ayuda">Para simplificar el avance, cada nueva receta comienza con un ingrediente. Las recetas precargadas incluyen varios.</p></div>
+          <div class="ancho-total">
+            <label>Ingredientes por porción</label>
+            <div id="contenedorIngredientesReceta"></div>
+            <button type="button" class="boton-secundario boton-pequeno" id="btnAgregarIngrediente" style="margin-top:8px;">+ Agregar ingrediente</button>
+          </div>
+          <div class="ancho-total"><button type="submit">Guardar receta</button><p class="ayuda">Puedes agregar uno o varios ingredientes con su cantidad neta por porción.</p></div>
         </form>
         <form id="formMenu" class="tarjeta formulario"><h3>Nuevo menú</h3>
           <div class="ancho-total"><label for="nombreMenu">Nombre</label><input id="nombreMenu" required></div>
           <div class="ancho-total"><label for="descripcionMenu">Descripción</label><input id="descripcionMenu" required></div>
-          <div class="ancho-total"><label for="recetaMenu">Receta incluida</label><select id="recetaMenu" required></select></div>
-          <div class="ancho-total"><button type="submit">Guardar menú</button><p class="ayuda">El menú registrado contiene la receta seleccionada. Los menús iniciales incluyen varias recetas.</p></div>
+          <div class="ancho-total">
+            <label>Recetas incluidas</label>
+            <div id="contenedorRecetasMenu" style="max-height:140px;overflow-y:auto;border:1px solid #a9a1b3;border-radius:4px;padding:8px;"></div>
+          </div>
+          <div class="ancho-total"><button type="submit">Guardar menú</button><p class="ayuda">Selecciona una o varias recetas para armar el menú.</p></div>
         </form>
       </div>
       <div class="tarjeta"><h3>Menús disponibles</h3><div id="listaMenus"></div></div>
@@ -68,7 +99,7 @@
     <section id="vista-calculos" class="vista"><h2>Cálculo de porciones e insumos</h2>
       <div class="tarjeta"><label for="eventoCalculo">Evento</label><select id="eventoCalculo"></select> <button type="button" id="btnCalcular">Calcular insumos</button><p class="ayuda">Cantidad bruta = (invitados × cantidad neta por porción) ÷ (rendimiento / 100). El costo se calcula con el precio unitario del insumo.</p></div>
       <div class="tarjeta"><h3>Resultados del cálculo</h3><div id="resumenCalculo"></div><div class="tabla-scroll"><table><thead><tr><th>Insumo</th><th>Requerido</th><th>Disponible</th><th>Faltante</th><th>Costo estimado</th></tr></thead><tbody id="tablaCalculos"></tbody></table></div></div>
-      <div class="tarjeta"><h3>Lista de compras</h3><div class="tabla-scroll"><table><thead><tr><th>Insumo</th><th>Cantidad faltante</th><th>Costo estimado</th></tr></thead><tbody id="tablaCompras"></tbody></table></div></div>
+      <div class="tarjeta"><h3>Lista de compras</h3><div class="tabla-scroll"><table><thead><tr><th>Insumo</th><th>Cantidad faltante</th><th>Costo estimado</th><th>Acción</th></tr></thead><tbody id="tablaCompras"></tbody></table></div></div>
     </section>
     <section id="vista-inventario" class="vista"><h2>Inventario por lotes (FEFO)</h2>
       <form id="formLote" class="tarjeta formulario">
@@ -92,9 +123,42 @@
       </form>
       <div class="tarjeta"><h3>Historial de sobrantes</h3><div class="tabla-scroll"><table><thead><tr><th>Evento</th><th>Insumo</th><th>Preparado</th><th>Sobrante</th><th>Destino</th><th>%</th></tr></thead><tbody id="tablaSobrantes"></tbody></table></div></div>
     </section>
-    <section id="vista-reportes" class="vista"><h2>Reportes e indicadores</h2><div id="indicadores"></div><div class="tarjeta"><h3>Resultados por evento</h3><div class="tabla-scroll"><table><thead><tr><th>Evento</th><th>Invitados</th><th>Costo estimado</th><th>Unidades sobrantes</th><th>% desperdicio</th></tr></thead><tbody id="tablaReportes"></tbody></table></div><p class="ayuda">No se calcula un costo real hasta incorporar compras y facturas mediante el Back End.</p></div></section>
-    <section id="vista-administracion" class="vista"><h2>Administración (vista preliminar)</h2><div class="tarjeta"><p>Catálogos definidos en el modelo relacional. La autenticación y los permisos reales de administrador se implementarán en PHP.</p><div id="panelAdmin"></div></div></section>
+    <section id="vista-reportes" class="vista"><h2>Reportes e indicadores</h2><div id="indicadores"></div><div class="tarjeta"><h3>Resultados por evento</h3><div class="tabla-scroll"><table><thead><tr><th>Evento</th><th>Invitados</th><th>Costo estimado</th><th>Costo real</th><th>Unidades sobrantes</th><th>% desperdicio</th></tr></thead><tbody id="tablaReportes"></tbody></table></div><p class="ayuda">El costo real se calcula con las salidas de inventario registradas para cada evento.</p></div></section>
+    <section id="vista-administracion" class="vista"><h2>Administración (catálogos y gestión)</h2>
+      <div class="tarjeta">
+        <div class="dos-columnas">
+          <form id="formInsumoAdmin" class="formulario"><h3>Nuevo insumo</h3>
+            <div class="ancho-total"><label for="nombreInsumoAdmin">Nombre</label><input id="nombreInsumoAdmin" required></div>
+            <div><label for="categoriaInsumoAdmin">Categoría</label><select id="categoriaInsumoAdmin" required></select></div>
+            <div><label for="unidadInsumoAdmin">Unidad</label><select id="unidadInsumoAdmin" required></select></div>
+            <div><label for="precioInsumoAdmin">Precio unitario</label><input id="precioInsumoAdmin" type="number" min="0.01" step="0.01" required></div>
+            <div><label for="stockMinInsumoAdmin">Stock mínimo</label><input id="stockMinInsumoAdmin" type="number" min="0" step="0.01" required></div>
+            <div class="ancho-total"><button type="submit">Guardar insumo</button></div>
+          </form>
+          <form id="formUsuarioAdmin" class="formulario"><h3>Nuevo usuario</h3>
+            <div class="ancho-total"><label for="nombreUsuarioAdmin">Nombre</label><input id="nombreUsuarioAdmin" required></div>
+            <div><label for="correoUsuarioAdmin">Correo</label><input id="correoUsuarioAdmin" type="email" required></div>
+            <div><label for="claveUsuarioAdmin">Contraseña</label><input id="claveUsuarioAdmin" type="password" required minlength="6"></div>
+            <div class="ancho-total"><label for="rolUsuarioAdmin">Rol</label><select id="rolUsuarioAdmin" required></select></div>
+            <div class="ancho-total"><button type="submit">Guardar usuario</button></div>
+          </form>
+        </div>
+        <hr class="separador">
+        <div class="dos-columnas">
+          <form id="formCategoriaAdmin" class="formulario"><h3>Nueva categoría</h3>
+            <div class="ancho-total"><label for="nombreCategoriaAdmin">Nombre</label><input id="nombreCategoriaAdmin" required></div>
+            <div class="ancho-total"><button type="submit">Guardar categoría</button></div>
+          </form>
+          <form id="formUnidadAdmin" class="formulario"><h3>Nueva unidad</h3>
+            <div><label for="nombreUnidadAdmin">Nombre</label><input id="nombreUnidadAdmin" required></div>
+            <div><label for="abrevUnidadAdmin">Abreviatura</label><input id="abrevUnidadAdmin" required maxlength="10"></div>
+            <div class="ancho-total"><button type="submit">Guardar unidad</button></div>
+          </form>
+        </div>
+        <div id="panelAdmin"></div>
+      </div>
+    </section>
   </main>
-  <footer class="pie">SC-502 · Universidad Fidélitas · Proyecto académico de catering <button type="button" class="boton-secundario" id="reiniciarDatos">Restablecer datos de demostración</button></footer>
+  <footer class="pie">SC-502 · Universidad Fidélitas · Proyecto académico de catering</footer>
 </body>
 </html>
