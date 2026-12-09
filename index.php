@@ -1,3 +1,7 @@
+<?php
+require_once "php/sesion.php";
+?>
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -15,7 +19,22 @@
 <body>
   <header class="encabezado">
     <div><h1>CateringControl</h1><p>Gestión de catering y reducción de desperdicios</p></div>
-    <span class="etiqueta">Prototipo Front End · Datos locales</span>
+    <div class="usuario-sesion">
+
+    <span>
+        <?php echo htmlspecialchars($_SESSION["nombre"]); ?>
+        |
+        <?php echo htmlspecialchars($_SESSION["rol"]); ?>
+    </span>
+
+    <form action="php/autenticacion.php" method="POST">
+        <input type="hidden" name="accion" value="salir">
+        <button type="submit" class="btn-salir">
+            Cerrar sesión
+        </button>
+    </form>
+
+</div>
   </header>
   <nav class="navegacion" aria-label="Módulos">
     <button type="button" class="activo" data-vista="inicio">Inicio</button>
@@ -25,7 +44,13 @@
     <button type="button" data-vista="inventario">Inventario</button>
     <button type="button" data-vista="sobrantes">Sobrantes</button>
     <button type="button" data-vista="reportes">Reportes</button>
-    <button type="button" data-vista="administracion">Administración</button>
+    <?php if ($_SESSION["rol"] == "Administrador") { ?>
+
+    <button type="button" data-vista="administracion">
+        Administración
+    </button>
+
+<?php } ?>
   </nav>
   <main class="contenedor">
     <p id="mensajeGlobal" class="mensaje oculto" role="status" aria-live="polite"></p>
@@ -134,6 +159,6 @@
       </div>
     </section>
   </main>
-  <footer class="pie">SC-502 · Universidad Fidélitas · Proyecto académico de catering <button type="button" class="boton-secundario" id="reiniciarDatos">Restablecer datos de demostración</button></footer>
+  <footer class="pie">SC-502 · Universidad Fidélitas · Proyecto académico de catering</footer>
 </body>
 </html>
