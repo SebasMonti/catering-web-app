@@ -1,50 +1,41 @@
 function peticion(url, datos, callback) {
-    const opciones = datos ? { method: 'POST', body: datos } : {};
-    fetch(url, opciones)
-        .then(function(res) { return res.json(); })
-        .then(function(data) { callback(data); })
-        .catch(function() { APP.aviso('Error de conexión con el servidor.', true); });
+    const opciones = datos ? {method:'POST', body:datos} : {};
+    fetch(url, opciones).then(function(res){return res.json();})
+    .then(function(data){callback(data);})
+    .catch(function(){APP.aviso('Error de comunicación con el servidor. Recargue antes de repetir la operación.',true);});
 }
-
-const APP = {
-    key:'catering_sc502_demo_v1', datos:{}, modulos:[],
+function enviar(archivo, accion, campos, terminado) {
+    if(APP.ocupado || !APP.cargado) return;
+    APP.ocupado=true;
+    const datos=new FormData();
+    Object.keys(campos).forEach(function(k){datos.append(k,campos[k]);});
+    fetch('php/'+archivo+'.php?accion='+accion,{method:'POST',body:datos})
+    .then(function(res){return res.json();})
+    .then(function(r){
+        if(r.error){APP.aviso(r.error,true);return;}
+        if(terminado) terminado();
+        APP.aviso(r.mensaje || 'Operación guardada.');
+        return APP.cargarBD();
+    }).catch(function(){APP.aviso('No se pudo verificar la operación. Recargue antes de repetirla.',true);})
+    .finally(function(){APP.ocupado=false;});
+}
+const APP={datos:{},modulos:[],ocupado:false,cargado:false,
     iniciar:function(){
-        try { const guardado=localStorage.getItem(this.key); this.datos=guardado?JSON.parse(guardado):JSON.parse(JSON.stringify(DATOS_INICIALES)); }
-        catch(error){this.datos=JSON.parse(JSON.stringify(DATOS_INICIALES));}
-        document.querySelectorAll('[data-vista]').forEach(boton=>boton.addEventListener('click',()=>this.ir(boton.dataset.vista)));
-        document.getElementById('reiniciarDatos').addEventListener('click',()=>{
-            if(confirm('¿Restablecer todos los datos locales del prototipo?')) {localStorage.removeItem(this.key);location.reload();}
-        });
-        this.modulos.forEach(modulo=>modulo.iniciar()); this.actualizar();
-        this.cargarBD();
+        Object.keys(DATOS_INICIALES).forEach(k=>this.datos[k]=[]);
+        document.querySelectorAll('[data-vista]').forEach(b=>b.addEventListener('click',()=>this.ir(b.dataset.vista)));
+        const reiniciar=document.getElementById('reiniciarDatos');if(reiniciar) reiniciar.remove();
+        this.modulos.forEach(m=>m.iniciar());this.actualizar();this.cargarBD();
     },
     cargarBD:function(){
-        const self=this;
-        peticion('php/catalogos.php?accion=listar',null,function(cat){
-            if(cat.error)return;
-            self.datos.categoria=cat.categoria;
-            self.datos.unidad=cat.unidad;
-            self.datos.rol=cat.rol;
-            self.datos.usuario=cat.usuario;
-            self.datos.insumo=cat.insumo;
-            self.guardar();
-        });
-        peticion('php/operaciones.php?accion=listar',null,function(op){
-            if(op.error)return;
-            self.datos.lote=op.lote;
-            self.datos.receta=op.receta;
-            self.datos.receta_ingrediente=op.receta_ingrediente;
-            self.datos.menu=op.menu;
-            self.datos.menu_receta=op.menu_receta;
-            self.datos.evento=op.evento;
-            self.datos.calculo_porciones=op.calculo_porciones;
-            self.datos.lista_compras=op.lista_compras;
-            self.datos.movimiento_stock=op.movimiento_stock;
-            self.datos.sobrante=op.sobrante;
-            self.guardar();
-        });
+        this.cargado=false;
+        return fetch('php/catalogos.php?accion=listar').then(r=>r.json()).then(cat=>{
+            if(cat.error) throw new Error(cat.error);
+            return fetch('php/operaciones.php?accion=listar').then(r=>r.json()).then(op=>{
+                if(op.error) throw new Error(op.error);
+                Object.assign(this.datos,cat,op);this.cargado=true;this.actualizar();
+            });
+        }).catch(e=>this.aviso('No se pudieron cargar los datos: '+e.message,true));
     },
-    guardar:function(){localStorage.setItem(this.key,JSON.stringify(this.datos));this.actualizar();},
     actualizar:function(){this.modulos.forEach(modulo=>modulo.mostrar());this.panelInicio();},
     ir:function(vista){
         document.querySelectorAll('.vista').forEach(item=>item.classList.toggle('activa',item.id==='vista-'+vista));
@@ -68,69 +59,83 @@ const APP = {
         const hoy=new Date().toISOString().slice(0,10);
         return this.datos.lote.filter(l=>Number(l.id_insumo)===Number(idInsumo)&&Number(l.cantidad_actual)>0&&l.fecha_vencimiento>=hoy).reduce((s,l)=>s+Number(l.cantidad_actual),0);
     },
-    calcularEvento:function(idEvento){
-        const evento=this.buscar('evento','id_evento',idEvento);
-        if(!evento)return;
-        const lineas=[];
-        this.datos.menu_receta.filter(x=>Number(x.id_menu)===Number(evento.id_menu)).forEach(rel=>{
-            const receta=this.buscar('receta','id_receta',rel.id_receta);
-            if(!receta||Number(receta.rendimiento_porcentaje)<=0)return;
-            const factor=Number(receta.rendimiento_porcentaje)/100;
-            this.datos.receta_ingrediente.filter(x=>Number(x.id_receta)===Number(rel.id_receta)).forEach(ri=>{
-                const cantidad=Number(evento.invitados_confirmados)*Number(ri.cantidad_neta)/factor;
-                const existente=lineas.find(x=>Number(x.id_insumo)===Number(ri.id_insumo));
-                if(existente)existente.cantidad_bruta+=cantidad;
-                else lineas.push({id_insumo:Number(ri.id_insumo),cantidad_bruta:cantidad});
-            });
-        });
-        this.datos.calculo_porciones=this.datos.calculo_porciones.filter(x=>Number(x.id_evento)!==Number(idEvento));
-        this.datos.lista_compras=this.datos.lista_compras.filter(x=>Number(x.id_evento)!==Number(idEvento));
-        lineas.forEach(item=>{
-            const insumo=this.buscar('insumo','id_insumo',item.id_insumo);
-            if(!insumo)return;
-            const cantidad=Number(item.cantidad_bruta),disp=this.disponible(item.id_insumo),falta=Math.max(0,cantidad-disp);
-            this.datos.calculo_porciones.push({id_calculo:this.siguiente('calculo_porciones','id_calculo'),id_evento:Number(idEvento),id_insumo:Number(item.id_insumo),cantidad_bruta:cantidad,costo_estimado:cantidad*Number(insumo.precio_unitario)});
-            if(falta>0)this.datos.lista_compras.push({id_compra:this.siguiente('lista_compras','id_compra'),id_evento:Number(idEvento),id_insumo:Number(item.id_insumo),cantidad_faltante:falta,costo_total:falta*Number(insumo.precio_unitario)});
-        });
-    },
-    consumirFEFO:function(idEvento){
-        const hoy=new Date().toISOString().slice(0,10);
-        let calculos=this.datos.calculo_porciones.filter(c=>Number(c.id_evento)===Number(idEvento));
-        if(!calculos.length){this.calcularEvento(idEvento);calculos=this.datos.calculo_porciones.filter(c=>Number(c.id_evento)===Number(idEvento));}
-        for(const item of calculos){
-            if(this.disponible(item.id_insumo)<Number(item.cantidad_bruta)){
-                return {ok:false,mensaje:'Existencia insuficiente para '+this.nombre('insumo','id_insumo',item.id_insumo)+'.'};
-            }
-        }
-        calculos.forEach(item=>{
-            let restante=Number(item.cantidad_bruta);
-            const lotes=this.datos.lote
-                .filter(l=>Number(l.id_insumo)===Number(item.id_insumo)&&Number(l.cantidad_actual)>0&&l.fecha_vencimiento>=hoy)
-                .sort((a,b)=>a.fecha_vencimiento.localeCompare(b.fecha_vencimiento));
-            for(const l of lotes){
-                if(restante<=0)break;
-                const tomar=Math.min(Number(l.cantidad_actual),restante);
-                l.cantidad_actual=Number((Number(l.cantidad_actual)-tomar).toFixed(2));
-                restante=Number((restante-tomar).toFixed(2));
-                this.datos.movimiento_stock.push({id_movimiento:this.siguiente('movimiento_stock','id_movimiento'),id_lote:l.id_lote,id_evento:Number(idEvento),tipo_movimiento:'salida',cantidad:tomar,fecha_movimiento:new Date().toISOString()});
-                const dSalida=new FormData();
-                dSalida.append('id_evento',idEvento);
-                dSalida.append('id_lote',l.id_lote);
-                dSalida.append('cantidad',tomar);
-                dSalida.append('nueva_cantidad',l.cantidad_actual);
-                peticion('php/operaciones.php?accion=confirmar_evento',dSalida,function(){});
-            }
-        });
-        return {ok:true};
-    },
     panelInicio:function(){
-        const d=this.datos;const alertas=d.insumo.filter(i=>this.disponible(i.id_insumo)<Number(i.stock_minimo)).length;
-        document.getElementById('panelInicio').innerHTML=`<div class="indicador-grid">
-          <div class="indicador">Eventos registrados<strong>${d.evento.length}</strong></div>
-          <div class="indicador">Menús disponibles<strong>${d.menu.length}</strong></div>
-          <div class="indicador">Insumos bajo mínimo<strong>${alertas}</strong></div>
-          <div class="indicador">Registros de sobrantes<strong>${d.sobrante.length}</strong></div>
-        </div><div class="tarjeta"><h3>Flujo de trabajo</h3><p>1. Registrar evento → 2. Elegir menú → 3. Calcular insumos y compras → 4. Confirmar evento (descuenta inventario FEFO) → 5. Registrar sobrantes → 6. Consultar reportes.</p><p class="ayuda">Los datos se guardan en este navegador mediante localStorage hasta conectar el back-end PHP/MySQL.</p></div>`;
+        const d = this.datos;
+        const alertas = d.insumo.filter(i => this.disponible(i.id_insumo) < Number(i.stock_minimo)).length;
+
+        document.getElementById('panelInicio').innerHTML = `
+            <div class="indicador-grid">
+
+                <div class="indicador">
+                    Eventos registrados
+                    <strong>${d.evento.length}</strong>
+                </div>
+
+                <div class="indicador">
+                    Menús disponibles
+                    <strong>${d.menu.length}</strong>
+                </div>
+
+                <div class="indicador">
+                    Insumos bajo mínimo
+                    <strong>${alertas}</strong>
+                </div>
+
+                <div class="indicador">
+                    Registros de sobrantes
+                    <strong>${d.sobrante.length}</strong>
+                </div>
+
+            </div>
+
+            <div class="tarjeta">
+                <h3>Flujo de trabajo</h3>
+
+                <div class="flujo-trabajo">
+
+                    <div class="flujo-paso">
+                        <span>1</span>
+                        <h4>Registrar evento</h4>
+                        <p>Ingresar los datos del cliente y los invitados.</p>
+                    </div>
+
+                    <div class="flujo-paso">
+                        <span>2</span>
+                        <h4>Elegir menú</h4>
+                        <p>Seleccionar las recetas para el evento.</p>
+                    </div>
+
+                    <div class="flujo-paso">
+                        <span>3</span>
+                        <h4>Calcular insumos</h4>
+                        <p>Determinar cantidades y compras necesarias.</p>
+                    </div>
+
+                    <div class="flujo-paso">
+                        <span>4</span>
+                        <h4>Confirmar evento</h4>
+                        <p>Actualizar las existencias mediante FEFO.</p>
+                    </div>
+
+                    <div class="flujo-paso">
+                        <span>5</span>
+                        <h4>Registrar sobrantes</h4>
+                        <p>Controlar las cantidades y su destino.</p>
+                    </div>
+
+                    <div class="flujo-paso">
+                        <span>6</span>
+                        <h4>Consultar reportes</h4>
+                        <p>Revisar los costos y desperdicios registrados.</p>
+                    </div>
+
+                </div>
+
+                <p class="ayuda">
+                    Los datos se consultan y almacenan en MySQL mediante PHP.
+                </p>
+            </div>
+        `;
     }
 };
 document.addEventListener('DOMContentLoaded',()=>APP.iniciar());

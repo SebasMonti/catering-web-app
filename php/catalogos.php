@@ -1,7 +1,15 @@
 <?php
+$esApi = true;
+require_once 'sesion.php';
 require_once 'conexion.php';
 
 $accion = trim($_GET['accion'] ?? '');
+if ($accion != 'listar' && $_SESSION['rol'] != 'Administrador') {
+    http_response_code(403); echo json_encode(['error'=>'No tiene permisos para realizar esta operación.']); exit;
+}
+if ($accion != 'listar' && $_SERVER['REQUEST_METHOD'] != 'POST') {
+    http_response_code(405); echo json_encode(['error'=>'Método no válido.']); exit;
+}
 
 if ($accion === 'listar') {
     $salida = [
@@ -27,11 +35,13 @@ if ($accion === 'listar') {
         $salida['rol'][] = $fila;
     }
 
+    if ($_SESSION['rol'] == 'Administrador') {
     $res = $conexion->query('SELECT id_usuario, nombre, correo, id_rol FROM usuario');
     while ($fila = $res->fetch_assoc()) {
         $salida['usuario'][] = $fila;
     }
 
+    }
     $res = $conexion->query('SELECT * FROM insumo');
     while ($fila = $res->fetch_assoc()) {
         $salida['insumo'][] = $fila;
