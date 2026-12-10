@@ -3,7 +3,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 $servidor = 'localhost';
 $usuario = 'root';
-$clave = 'Nacho1234';
+$clave = '';
 $bd = 'catering_sc502';
 
 mysqli_report(MYSQLI_REPORT_OFF);

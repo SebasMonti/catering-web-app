@@ -60,7 +60,7 @@ require_once "php/sesion.php";
         <div><label for="cliente">Nombre del cliente</label><input id="cliente" required maxlength="100"></div>
         <div><label for="correo">Correo del cliente</label><input id="correo" type="email" required maxlength="120"></div>
         <div><label for="telefono">Teléfono</label><input id="telefono" required maxlength="20"></div>
-        <div><label for="fechaEvento">Fecha</label><input id="fechaEvento" type="date" required></div>
+        <div><label for="fechaEvento">Fecha</label><input id="fechaEvento" type="date" min="<?php echo date('Y-m-d'); ?>" required></div>
         <div><label for="horaEvento">Hora</label><input id="horaEvento" type="time" required></div>
         <div><label for="lugar">Lugar</label><input id="lugar" required maxlength="120"></div>
         <div><label for="tipoEvento">Tipo de evento</label><select id="tipoEvento"><option>Corporativo</option><option>Familiar</option><option>Social</option><option>Otro</option></select></div>

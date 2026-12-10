@@ -52,6 +52,11 @@ if ($accion === 'guardar_evento') {
         echo json_encode(['error' => 'Completa todos los campos del evento.']);
         exit;
     }
+    
+    if (!fechaValida($fecha_evento) || $fecha_evento < date('Y-m-d')) {
+        echo json_encode(['error' => 'La fecha del evento no puede ser anterior a hoy.']);
+        exit;
+    }    
 
     $stmt = $conexion->prepare('INSERT INTO evento (id_usuario, nombre_cliente, correo_cliente, telefono_cliente, fecha_evento, hora_evento, lugar, tipo_evento, invitados_confirmados, id_menu, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmt->bind_param('isssssssiis', $id_usuario, $nombre_cliente, $correo_cliente, $telefono_cliente, $fecha_evento, $hora_evento, $lugar, $tipo_evento, $invitados_confirmados, $id_menu, $estado);
